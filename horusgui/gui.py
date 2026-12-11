@@ -29,7 +29,7 @@ from pyqtgraph.dockarea import *
 from .widgets import *
 from .audio import *
 from .udpaudio import *
-from .icomlan import IcomLANStream, ICOM_LAN_DEVICE_NAME, ICOM_LAN_IF_CENTRE, ICOM_LAN_SAMPLE_RATE
+from .icomlan import IcomLANStream, ICOM_LAN_DEVICE_NAME, ICOM_LAN_IF_CENTRE, ICOM_LAN_SAMPLE_RATE, ICOM_WIDE_IF_LABEL
 from .fft import *
 from .modem import *
 from .config import *
@@ -109,9 +109,6 @@ def resource_path(relative_path):
         base_path = os.path.abspath(".")
 
     return os.path.join(base_path, relative_path)
-
-
-ICOM_RAW_IF_LABEL = "Raw IF (full passband)"
 
 
 class MainWindow(QMainWindow):
@@ -532,15 +529,12 @@ class MainWindow(QMainWindow):
         self.widgets["icomLANOutputLabel"] = QLabel("<b>Audio Output:</b>")
         self.widgets["icomLANOutputSelector"] = QComboBox()
         self.widgets["icomLANOutputSelector"].addItem("AF (Demodulated Audio)")
-        self.widgets["icomLANOutputSelector"].addItem("IF (12 kHz IF)", userData=True)
-        self.widgets["icomLANOutputSelector"].addItem(ICOM_RAW_IF_LABEL)
+        self.widgets["icomLANOutputSelector"].addItem(ICOM_WIDE_IF_LABEL)
         self.widgets["icomLANOutputSelector"].setToolTip(
-            "Must match the radio's SET -> Connectors -> USB (B)/LAN Output\n"\
-            "-> Output Select setting.\n"\
-            "AF: The radio streams demodulated speaker audio (set the radio to USB mode).\n"\
-            "IF: The radio streams its 12 kHz-centred IF passband, which Horus-GUI\n"\
-            "demodulates as USB. Tune the dial below the signal as usual.\n"
-            "Raw IF: Set the radio output to IF. Pass samples directly to the FFT and modem."
+            "Match the radio's LAN or WLAN AF/IF output setting.\n"
+            "AF: Demodulated audio. Tune below the signal in USB mode.\n"
+            "IF: Search the received passband on both sides of the dial.\n"
+            "Use Manual Estim. Limits to narrow the search."
         )
 
         w1_icom.addWidget(self.widgets["icomLANHeaderLabel"], 0, 0, 1, 2)
@@ -1079,10 +1073,10 @@ class MainWindow(QMainWindow):
         logging.debug(f"Updated Sondebub Inhibit state: {self.sondehub_uploader.inhibit}")
 
 
-    def configure_spectrum(self, raw_if, sample_rate):
+    def configure_spectrum(self, wide_if, sample_rate):
         """Set the FFT search band and the display coordinates for this session."""
-        origin = ICOM_LAN_IF_CENTRE if raw_if else 0.0
-        self.default_estimator_limits = (100, sample_rate // 2 - 100) if raw_if else (100, 4000)
+        origin = ICOM_LAN_IF_CENTRE if wide_if else 0.0
+        self.default_estimator_limits = (100, sample_rate // 2 - 100) if wide_if else (100, 4000)
         if origin == self.spectrum_origin:
             return
 
@@ -1093,7 +1087,7 @@ class MainWindow(QMainWindow):
         plot = self.widgets["spectrumPlot"]
         plot.setLimits(xMin=low, xMax=high)
         plot.setXRange(low, high, padding=0)
-        plot.setLabel("bottom", "Offset from dial" if raw_if else "Frequency", units="Hz")
+        plot.setLabel("bottom", "Offset from dial" if wide_if else "Frequency", units="Hz")
         region.setBounds((low, high))
         region.setRegion(self.manual_regions.get(origin, (low, high)))
 
@@ -1274,7 +1268,7 @@ class MainWindow(QMainWindow):
                 try:
                     _radio_dial = float(self.widgets["dialFreqEntry"].text())*1e6
                     if self.widgets["fest_float"] is not None:
-                        # The mean tone offset is relative to the dial, including in raw IF mode.
+                        # The mean tone offset is relative to the dial, including in wide IF mode.
                         _radio_dial += self.widgets["fest_float"]
 
                 except:
@@ -1507,9 +1501,9 @@ class MainWindow(QMainWindow):
             else:
                 _modem_tone_spacing = -1
 
-            raw_if = (_dev_name == ICOM_LAN_DEVICE_NAME and
-                      self.widgets["icomLANOutputSelector"].currentText() == ICOM_RAW_IF_LABEL)
-            self.configure_spectrum(raw_if, _sample_rate)
+            wide_if = (_dev_name == ICOM_LAN_DEVICE_NAME and
+                      self.widgets["icomLANOutputSelector"].currentText() == ICOM_WIDE_IF_LABEL)
+            self.configure_spectrum(wide_if, _sample_rate)
             self.widgets["fest_float"] = None
 
             # Reset Frequency Estimator indicators
@@ -1599,7 +1593,6 @@ class MainWindow(QMainWindow):
                     username=self.widgets["icomLANUsernameEntry"].text(),
                     password=self.widgets["icomLANPasswordEntry"].text(),
                     fs=_sample_rate,
-                    if_mode=bool(self.widgets["icomLANOutputSelector"].currentData()),
                     block_size=self.fft_process.stride,
                     fft_input=self.fft_process.add_samples,
                     modem=self.horus_modem,
